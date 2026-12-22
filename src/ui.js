@@ -8,7 +8,7 @@ import { pen, px, big, wide, panel, key, sign, lines, CREAM, AMBER, INK, PANEL, 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 const hud = document.getElementById('hud'), layer = document.getElementById('ui'), status = document.getElementById('status'), pad = document.getElementById('pad'), g = hud.getContext('2d')
-export const ui = { mode: 'title', menu: false, total: 0, sound: true, autoTide: true, autoDay: true, beach: 0, touch: false, asked: 0, hint: 0 } // mode: title, play or photo
+export const ui = { mode: 'title', menu: false, total: 0, sound: true, volume: 1, autoTide: true, autoDay: true, beach: 0, touch: false, asked: 0, hint: 0 } // mode: title, play or photo
 export const act = {} // what buttons do; main.js fills this in
 let iconSize = 0, scale = 1, B = 24, safe = { l: 0, t: 0, r: 640, b: 360 }, dirty = true, widgets = [], toasts = [], named = 0
 const nodes = new Map(), icons = {}, maps = []
@@ -55,32 +55,32 @@ function build() { // lay out every button for the current screen
     words('save', 'Save photo', W / 2 - bw - 2, y, bw, B, 'SAVE', act.save, { gold: true }); words('back', 'Leave photo mode', W / 2 + 2, y, bw, B, 'BACK', act.photo); return { w }
   }
   if (ui.menu) {
-    const pw = Math.min(safe.r - safe.l, 330), rh = B + 3, ph = 20 + 46 + rh * 4 + 6, x = Math.round((W - pw) / 2), y = Math.round(clamp((H - ph) / 2, safe.t, H)), iw = pw - 14, x0 = x + 7
+    const pw = Math.min(safe.r - safe.l, 330), rh = B + 3, ph = 20 + 46 + rh * 5 + 6, x = Math.round((W - pw) / 2), y = Math.round(clamp((H - ph) / 2, safe.t, H)), iw = pw - 14, x0 = x + 7
     const cw = Math.floor((iw - 6) / 4); let yy = y + 20
     BEACHES.forEach((b, i) => add('beach' + i, `${b.name} beach${has(b.need) ? '' : `, unlocks at ${b.need} finds`}`, x0 + i * (cw + 2), yy, cw, 44, (q, down) => {
       key(q.x, q.y, q.w, q.h, ui.beach === i ? '#4c495d' : PANEL, ui.beach === i, down); const ok = has(b.need); g.globalAlpha = ok ? 1 : .3; g.drawImage(maps[i], q.x + (q.w - 40 >> 1), q.y + 4); g.globalAlpha = 1
       if (ok) big(b.name, q.x + q.w / 2, q.y + 32, ui.beach === i ? AMBER : CREAM, 1); else { sign('lock', q.x + (q.w >> 1), q.y + 17); big(b.need, q.x + q.w / 2, q.y + 32, LABEL, 1) }
     }, () => act.beach(i), { pressed: ui.beach === i, off: !has(b.need) }))
     yy += 47
-    const slider = (id, label, value, min, max, set, auto, flip, ends) => {
+    const slider = (id, label, value, min, max, set, on, flip, ends, name = `${label} moves by itself`, text = on ? 'AUTO' : 'HELD') => {
       const aw = 50, sw = iw - aw - 38
       add(id, label, x0 + 34, yy, sw, B, q => { const m = q.y + (q.h >> 1), k = (value() - min) / (max - min); big(id.toUpperCase(), x0, m - 3, LABEL); px(q.x, m - 2, q.w, 5, INK); ends(q.x + 1, m - 1, q.w - 2); const X = q.x + 3 + k * (q.w - 7); px(X - 4, m - 7, 9, 15, INK); px(X - 3, m - 6, 7, 13, CREAM); px(X - 3, m + 4, 7, 3, '#b39ca5') }, null, { range: { min, max, step: (max - min) / 200, value, set } })
-      words(id + '-auto', `${label} moves by itself`, x0 + iw - aw, yy, aw, B, auto ? 'AUTO' : 'HELD', flip, { on: auto, pressed: auto }); yy += rh
+      words(id + '-auto', name, x0 + iw - aw, yy, aw, B, text, flip, { on, pressed: on }); yy += rh
     }
     slider('tide', 'Tide', () => sea.tide, -4, 4, v => act.tide(v), ui.autoTide, act.autoTide, (x, y, w) => { px(x, y, w, 3, TEAL); px(x + w / 2, y, w / 2, 3, '#34608e') })
     slider('time', 'Time of day', () => clock.t, 0, DAY - 1, v => act.time(v), ui.autoDay, act.autoDay, (x, y, w) => [['#f2a24c', 0], ['#cf604e', .2], ['#32496e', .32], ['#c19da5', .66], ['#9eb6bc', .76], ['#f5d6a1', .95]].forEach(([c, k]) => px(x + w * k, y, w * (1 - k), 3, c)))
-    const tw = Math.floor((iw - 4) / 3)
+    slider('sound', 'Volume', () => ui.sound ? ui.volume : 0, 0, 1, v => act.volume(v), ui.sound, act.sound, (x, y, w) => { px(x, y, w, 3, EDGE); px(x, y, w * (ui.sound ? ui.volume : 0), 3, AMBER) }, 'Sound', ui.sound ? 'ON' : 'OFF')
+    const tw = Math.floor((iw - 4) / 3), half = Math.floor((iw - 2) / 2)
     words('free', 'Free build: unlock everything', x0, yy, tw, B, tw > 100 ? 'FREE BUILD' : 'FREE', act.free, { on: stock.free, pressed: stock.free })
-    words('sound', 'Sound', x0 + tw + 2, yy, tw, B, ui.sound ? 'SOUND ON' : 'SOUND OFF', act.sound, { on: ui.sound, pressed: ui.sound })
-    words('reset', 'Start this beach again', x0 + 2 * (tw + 2), yy, tw, B, ui.asked > performance.now() ? 'SURE...' : 'NEW SAND', act.reset); yy += rh
-    words('help', 'How to play', x0, yy, tw, B, 'HELP', act.help)
-    words('privacy', 'Privacy policy', x0 + tw + 2, yy, tw, B, 'PRIVACY', () => act.page('privacy.html')); words('terms', 'Terms and conditions', x0 + 2 * (tw + 2), yy, tw, B, 'TERMS', () => act.page('terms.html'))
+    words('reset', 'Start this beach again', x0 + tw + 2, yy, tw, B, ui.asked > performance.now() ? 'SURE...' : 'NEW SAND', act.reset)
+    words('help', 'How to play', x0 + 2 * (tw + 2), yy, tw, B, 'HELP', act.help); yy += rh
+    words('privacy', 'Privacy policy', x0, yy, half, B, 'PRIVACY', () => act.page('privacy.html')); words('terms', 'Terms and conditions', x0 + half + 2, yy, half, B, 'TERMS', () => act.page('terms.html'))
     add('close', 'Close menu', x + pw - B - 2, y - Math.max(0, B - 20), B, Math.max(20, B), q => sign('close', x + pw - 12, y + 11), act.menu)
     return { w, menu: { x, y, w: pw, h: ph } }
   }
   // Playing
   const n = TOOLS.length, one = n * step - gap + 4 * step + 14 <= safe.r - safe.l, row = one ? n : 5, rows = Math.ceil(n / row), tx = Math.round(one ? Math.max(safe.l, Math.min(W / 2 - (n * step) / 2, safe.r - (n + 4) * step - 12)) : W / 2 - (5 * step - gap) / 2), ty = safe.b - rows * step + gap
-  TOOLS.forEach((t, i) => { const ok = has(t.need), on = pick.tool === i; square('tool-' + t.k, `${t.name.toLowerCase()}${ok ? '' : `, unlocks at ${t.need} finds`}`, tx + i % row * step, ty + Math.floor(i / row) * step, (x, y) => { pic(t.k, !ok)(x, y); if (!ok) { sign('lock', x, y - 2); big(t.need, x + 1, y + 4, LABEL, 1) } else if (!ui.touch) big(i + 1, x - (B >> 1) + 3, y - (B >> 1) + 4, on ? AMBER : LABEL) }, () => act.tool(i), { on, pressed: on, off: !ok }) })
+  TOOLS.forEach((t, i) => { const ok = has(t.need), on = pick.tool === i; square('tool-' + t.k, `${t.name.toLowerCase()}${ok ? '' : `, unlocks at ${t.need} finds`}`, tx + i % row * step, ty + Math.floor(i / row) * step, (x, y) => { pic(t.k, !ok)(x, y); if (!ok) { sign('lock', x, y - 2); big(t.need, x + 1, y + 4, LABEL, 1) } else if (!ui.touch) big((i + 1) % 10, x - (B >> 1) + 3, y - (B >> 1) + 4, on ? AMBER : LABEL) }, () => act.tool(i), { on, pressed: on, off: !ok }) })
   const sx = one ? safe.r - 4 * step + gap : W / 2 - (4 * step - gap) / 2, decor = TOOLS[pick.tool].k === 'decor', per = Math.min(DECOR.length, Math.floor((safe.r - safe.l + gap) / step)), dr = decor ? Math.ceil(DECOR.length / per) : 0
   const sy = one ? ty : ty - (dr + 1) * step - 3
   square('smaller', 'Smaller', sx, sy, (x, y) => px(x - 3, y - 1, 7, 2, CREAM), () => act.size(-1)); square('bigger', 'Bigger', sx + step, sy, (x, y) => { px(x - 3, y - 1, 7, 2, CREAM); px(x - 1, y - 3, 2, 7, CREAM) }, () => act.size(1))

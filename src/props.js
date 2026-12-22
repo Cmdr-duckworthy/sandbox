@@ -56,6 +56,7 @@ const TOOLS = { // held at the bottom, so they sit on the spot you point at
   wall: () => [box(11, 4.4, 3.2, 0, 2.2, 0, SAND), box(11.2, .5, 3.4, 0, 1.4, 0, SAND2)],
   tower: () => castle(3.6, 7, 0, 0),
   battlement: () => [box(11, 3.4, 3.2, 0, 1.7, 0, SAND2), ...[-4.2, 0, 4.2].map(x => box(2.4, 2.4, 3.2, x, 4.5, 0, SAND))],
+  hand: () => [box(4.4, 4.4, 1.6, 0, 2.2, 0, 0xe9b48c), ...[0, 1, 2, 3].map(i => box(.95, [3, 3.9, 3.6, 2.6][i], 1.3, -1.7 + i * 1.13, 4.4 + [3, 3.9, 3.6, 2.6][i] / 2, 0, i % 2 ? 0xf3c4a0 : 0xe9b48c)), box(1.2, 3, 1.4, 2.8, 2.6, 0, 0xf3c4a0).rotateZ(-.35), box(4.8, 1.6, 2, 0, -.6, 0, TEAL)],
   castle: () => [...castle(2.6, 6, -4, 0), ...castle(2.6, 6, 4, 0), ...castle(3, 9, 0, -1.6, SAND2), box(6, 3.6, 2, 0, 1.8, .6, SAND2)],
 }
 

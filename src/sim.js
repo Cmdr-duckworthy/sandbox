@@ -6,7 +6,7 @@ const F = () => new Float32Array(SIZE)
 export const sand = F(), water = F(), wet = F(), pack = F(), foam = F(), base = F(), gate = F(), agit = F(), vx = F(), vz = F() // gate: extra height only water feels; agit: how hard water is working on the sand
 export const cren = new Uint8Array(SIZE) // cells raised into battlements
 const qx = F(), qz = F(), out = F()
-export const sea = { t: 0, tide: 0, swell: 1 }
+export const sea = { t: 0, tide: 0, swell: 1.25 }
 export const falls = [] // where sand came down this step, for dust and sound
 let rim = [], source = [], beach
 
@@ -16,8 +16,15 @@ export function sample(a, x, z) { // smooth reading between cells
   return (a[i] * (1 - u) + a[i + 1] * u) * (1 - v) + (a[i + N] * (1 - u) + a[i + N + 1] * u) * v
 }
 export const surface = (x, z) => sample(sand, x, z) + sample(water, x, z)
-// Swell coming in from the open sea. ground.js has the same formula in GLSL
-export const wave = (x, z, t) => { const a = .5 + .5 * Math.sin((z + Math.sin(x * .011) * 16) * .064 - t * .9), set = .7 + .3 * Math.sin(t * .11 + 1); return (a * a * a * 2.3 - .72) * set * sea.swell }
+// The open sea: four trains of waves at different speeds and angles. Each swells and dies away along the shore to rhythms that never line up again, so there are lulls, crossed waves and sudden big sets.
+// Each train: steps of phase per cell towards the shore and along it, speed, height, then the two rhythms. ground.js builds the same sum in GLSL
+export const TRAINS = [[.058, .009, .83, 1.7, .173, .071], [.083, -.021, 1.21, 1.35, .239, .113], [.117, .034, 1.67, 1, .311, .197], [.041, -.006, .57, 1.9, .127, .049]]
+export const REST = .87 // the average of it all, taken off so the tide stays where it is set
+const phase = (n, x, t) => x * TRAINS[n][1] - t * TRAINS[n][2] + n * 2.4 + Math.sin(x * .023 + t * .19 + n) * .9
+const surge = (n, x, t) => { const T = TRAINS[n], e = .42 + .95 * Math.sin(t * T[4] + x * .011 + n * 1.9) * Math.sin(t * T[5] - x * .017 + n * 4.1); return e > 0 ? e * T[3] : 0 }
+const crest = a => { a = .5 + .5 * Math.sin(a); return a * a * a }
+export const wave = (x, z, t) => { let h = -REST; for (let n = 0; n < TRAINS.length; n++) h += surge(n, x, t) * crest(z * TRAINS[n][0] + phase(n, x, t)); return h * sea.swell }
+const cols = new Float32Array(N * TRAINS.length * 2) // phase and surge for each column, worked out once a step
 
 export function load(b) { // a fresh beach
   beach = b; rim = []; source = []; for (const a of [water, foam, gate, agit, vx, vz, qx, qz]) a.fill(0); cren.fill(0); falls.length = 0
@@ -123,8 +130,11 @@ function slump() { // two of the four directions each step, sweeping one way and
 
 export function step() {
   sea.t += DT; falls.length = 0; turn++
-  for (let r = 0; r < rim.length; r += 2) { // the open sea: swell comes in and echoes fade out
-    const i = rim[r], H = sea.tide + wave(i % N - HALF, (i / N | 0) - HALF, sea.t); water[i] = Math.max(0, water[i] + (H - sand[i] - water[i]) * rim[r + 1])
+  if (rim.length) for (let x = 0, c = 0; x < N; x++) for (let n = 0; n < TRAINS.length; n++) { cols[c++] = phase(n, x - HALF, sea.t); cols[c++] = surge(n, x - HALF, sea.t) }
+  for (let r = 0; r < rim.length; r += 2) { // the open sea: waves come in and echoes fade out
+    const i = rim[r], z = (i / N | 0) - HALF; let H = -REST
+    for (let n = 0, c = i % N * TRAINS.length * 2; n < TRAINS.length; n++, c += 2) if (cols[c + 1]) H += cols[c + 1] * crest(z * TRAINS[n][0] + cols[c])
+    water[i] = Math.max(0, water[i] + (sea.tide + H * sea.swell - sand[i] - water[i]) * rim[r + 1])
   }
   for (const i of source) water[i] = Math.max(water[i], 1.7)
   extent(); flow(); soak(); slump()

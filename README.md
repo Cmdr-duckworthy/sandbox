@@ -15,7 +15,8 @@ Play it at https://s1xinch.github.io/sandbox/
 | Wheel | Zoom, from the whole beach to single grains |
 | W A S D or arrows | Move (Shift for faster) |
 | Q / E | Turn |
-| 1 to 9 | Pick a tool |
+| 1 to 9 | Pick a tool (again to put it away) |
+| 0 | Empty hand |
 | [ / ] | Smaller or bigger |
 | R | Rotate decor |
 | Z | Undo |
@@ -30,6 +31,7 @@ On a phone, one finger uses the tool. Two fingers move the view, pinch to zoom a
 - Water flows, pools and carries loose sand with it. Waves come in from the open sea, and the tide goes up and down by itself unless you hold it in the menu.
 - To draw a wall, drag from one end to the other. Gates and decor face the way you drag. Tap a gate to open or shut it, and tap decor with the decor tool to pick it up.
 - Finds are buried in the sand (look for glints) and wash up on the shore. They become decor, and they unlock tools, decorations and three more beaches. Free build in the menu unlocks everything.
+- With an empty hand you can pick up finds and decor without disturbing the sand.
 - Each beach is saved in your browser.
 
 ## Development
