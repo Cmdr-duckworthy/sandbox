@@ -1,4 +1,4 @@
-// Checks the promises the sandbox makes: volume is kept, dry sand slumps, packed walls stand, moats fill, dams hold, tides wear castles down.
+// Checks the promises the sandbox makes: volume is kept, dry sand slumps, packed walls stand, moats fill, dams hold, breakers wipe castles out.
 import assert from 'node:assert'
 import * as S from './src/sim.js'
 import { N, HALF, BEACHES } from './src/beaches.js'
@@ -21,12 +21,17 @@ run(300); assert(S.water[at(20, 0)] < .01, 'a shut gate holds'); S.gate.fill(0);
 
 for (const b of BEACHES) { S.sea.tide = 0; S.load(b); run(700); assert(S.sand.every(Number.isFinite) && S.water.every(w => w >= 0 && w < 30), b.name + ' stays sane'); console.log(b.name, 'wet cells', S.water.reduce((n, w) => n + (w > .1), 0)) }
 
-S.sea.tide = 0; S.load(BEACHES[0]); const cx = 0; let cz = -40; while (S.sand[at(cx, cz)] < 1.4) cz++
+S.sea.t = 300; S.sea.tide = 0; S.load(BEACHES[0]); const cx = 0; let cz = -40; while (S.sand[at(cx, cz)] < 1.4) cz++
 const g = S.sand[at(cx, cz)]; block(cx - 7, cx + 7, cz - 7, cz + 7, g + 13, 1, .5)
 for (let z = cz - 13; z <= cz - 10; z++) for (let x = -14; x <= 14; x++) S.sand[at(x, z)] -= 3
 const vol = () => { let s = 0; for (let z = cz - 7; z <= cz + 7; z++) for (let x = -7; x <= 7; x++) s += Math.max(0, S.sand[at(x, z)] - g); return s }
 const v0 = vol(); let moat = 0; const hist = []
 for (let t = 0; t < 150; t++) { S.sea.tide = Math.min(2.8, t * .06); run(30); moat = Math.max(moat, S.water[at(0, cz - 11)]); if (t % 15 === 14) hist.push((vol() / v0).toFixed(2)) }
 console.log('moat', moat.toFixed(2), 'castle left every 15 s', hist.join(' '))
-assert(moat > .8, 'the moat fills'); assert(vol() < v0 * .75, 'the tide wears the castle down'); assert(+hist[1] > .9, 'but not at once')
+assert(moat > .8, 'the moat fills'); assert(vol() < v0 * .1, 'the sea wipes out a castle at the waterline'); assert(+hist[0] > .8, 'but not before a breaker lands')
+const inland = tide => { // a keep where the starter castle stands, two minutes on
+  S.sea.t = 300; S.sea.tide = tide; S.load(BEACHES[0]); block(-9, 9, 20, 38, 22, 1, .5); run(3600); let s = 0; for (let z = 20; z <= 38; z++) for (let x = -9; x <= 9; x++) s += Math.max(0, S.sand[at(x, z)] - S.base[at(x, z)]); return s / 361 / 16.4
+}
+const high = inland(2.6), low = inland(-3.5); console.log('keep left at high tide', high.toFixed(2), 'at low tide', low.toFixed(2)); assert(high < .15, 'high tide wipes out a castle further up'); assert(low > .8, 'low tide spares it')
+const kinds = new Set(); for (S.sea.t = 0; S.sea.t < 600; S.sea.t += 20) { run(1); for (const r of S.rolls) kinds.add(r.shape[3]) } assert(kinds.size === 4, 'all four kinds of wave come in')
 S.load(BEACHES[0]); run(60); const t0 = performance.now(); run(300); console.log('ms per step', ((performance.now() - t0) / 300).toFixed(2))

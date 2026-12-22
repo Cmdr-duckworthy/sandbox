@@ -1,5 +1,5 @@
 // Sand and water on one grid. Water is shallow-water flow through cell faces; sand slumps to a slope that depends on how damp and how packed it is.
-import { N, HALF, clamp, BEACHES } from './beaches.js'
+import { N, HALF, clamp, ss, hash } from './beaches.js'
 export const DT = 1 / 30, SIZE = N * N
 const G = 22, DRY = .004, STEEP = 24, LOOSE = .62 // STEEP: drop per cell that fully packed sand can hold; LOOSE: the same for dry loose sand
 const F = () => new Float32Array(SIZE)
@@ -7,6 +7,7 @@ export const sand = F(), water = F(), wet = F(), pack = F(), foam = F(), base = 
 export const cren = new Uint8Array(SIZE) // cells raised into battlements
 const qx = F(), qz = F(), out = F()
 export const sea = { t: 0, tide: 0, swell: 1.25 }
+export const breaks = [] // where a breaker is coming apart, for spray and sound
 export const falls = [] // where sand came down this step, for dust and sound
 let rim = [], source = [], beach
 
@@ -23,7 +24,28 @@ export const REST = .87 // the average of it all, taken off so the tide stays wh
 const phase = (n, x, t) => x * TRAINS[n][1] - t * TRAINS[n][2] + n * 2.4 + Math.sin(x * .023 + t * .19 + n) * .9
 const surge = (n, x, t) => { const T = TRAINS[n], e = .42 + .95 * Math.sin(t * T[4] + x * .011 + n * 1.9) * Math.sin(t * T[5] - x * .017 + n * 4.1); return e > 0 ? e * T[3] : 0 }
 const crest = a => { a = .5 + .5 * Math.sin(a); return a * a * a }
-export const wave = (x, z, t) => { let h = -REST; for (let n = 0; n < TRAINS.length; n++) h += surge(n, x, t) * crest(z * TRAINS[n][0] + phase(n, x, t)); return h * sea.swell }
+export const wave = (x, z, t) => { let h = -REST; for (let n = 0; n < TRAINS.length; n++) h += surge(n, x, t) * crest(z * TRAINS[n][0] + phase(n, x, t)); return h * sea.swell + roller(x, z) }
+// Breakers: now and then one wall of water rolls in from far out and up the beach. Each has its own moment, height, slant and kind, worked out from the clock.
+const KINDS = [ // how long the front and the back are, height, how much that varies, push up the beach, froth, curl of the lip, depth of sea it breaks in
+  [13, 34, 8, 4, .009, 2.2, 0, 7], // spilling: crumbles into foam from far out
+  [7, 40, 12, 5, .011, 1, 1, 3.6], // plunging: a steep wall that throws its lip over
+  [8, 30, 10, 4, .01, 1.4, .3, 1.6], // collapsing: the foot gives way before the lip can fall
+  [24, 66, 7, 3, .014, .1, 0, 0], // surging: a smooth swell that never breaks and slides far up the sand
+]
+export const ats = new Float32Array(8), shapes = new Float32Array(8), rolls = [0, 4].map(i => ({ at: ats.subarray(i, i + 4), shape: shapes.subarray(i, i + 4), push: 0, breaks: 0 })) // at: the front, height, slant, a number of its own. shape: front, back, curl, froth. ground.js draws the same
+const EVERY = 34, FAR = -460, PACE = 16, DRAW = .14
+function roll() {
+  const now = Math.floor(sea.t / EVERY)
+  for (const n of [now - 1, now]) {
+    const z = FAR + (sea.t - n * EVERY - hash(n, 1) * 24) * PACE, [front, back, low, more, push, froth, curl, deep] = KINDS[hash(n, 5) * 4 | 0], r = rolls[n & 1]
+    r.at.set([z, z > 70 ? 0 : ss(FAR, FAR + 120, z) * (low + more * hash(n, 2)), (hash(n, 3) - .5) * .3, hash(n, 4) * 6]); r.shape.set([front, back, curl, froth]); r.push = push; r.breaks = deep
+  }
+}
+export function roller(x, z) {
+  let h = 0
+  for (const { at: [at, high, slant, own], shape: [front, back] } of rolls) { const d = z - at - x * slant - Math.sin(x * .03 + own) * 5, k = d / (d > 0 ? front : back); if (high && k < 3 && k > -3) h += high * (.8 + .2 * Math.sin(x * .021 + own * 2)) * Math.exp(-k * k) }
+  return h && h * ss(-50, -110, z)
+}
 const cols = new Float32Array(N * TRAINS.length * 2) // phase and surge for each column, worked out once a step
 
 export function load(b) { // a fresh beach
@@ -57,7 +79,7 @@ function extent() {
 
 function flow() {
   const k = G * DT
-  for (let j = 0; j < N; j++) for (let x = from[j], i = j * N + x; x <= to[j]; x++, i++) {
+  for (let j = 0; j < N; j++) { const r = rolls.find(r => r.at[1] && Math.abs(j - HALF - r.at[0]) < 56), back = !r && rolls.some(r => j - HALF < r.at[0]); for (let x = from[j], i = j * N + x; x <= to[j]; x++, i++) {
     const wi = water[i], bi = sand[i] + gate[i], h = bi + wi
     for (let s = 0; s < 2; s++) {
       const q = s ? qz : qx; if (s ? j === N - 1 : x === N - 1) { q[i] = 0; continue }
@@ -65,11 +87,13 @@ function flow() {
       if (wi < DRY && wn < DRY) { q[i] = 0; continue }
       const bn = sand[n] + gate[n], hn = bn + wn, deep = (h > hn ? h : hn) - (bi > bn ? bi : bn)
       if (deep < DRY) { q[i] = 0; continue }
-      let f = q[i] * .998 + k * deep * (h - hn)
+      let f = q[i] * .998 + k * (deep < 14 ? deep : 14) * (h - hn) // waves in deeper water would outrun the grid
+      if (s && r && wi > .3) { const d = j - HALF - r.at[0] - (x - HALF) * r.at[2]; if (d < 6 && d > -50 && f < deep * 11) f += deep * r.at[1] * r.push } // a breaker drives the water behind its front up the beach
       f /= 1 + .02 * (f < 0 ? -f : f) / (deep * deep + .02) // friction bites in thin water
+      if (s && back && base[n] > base[i] && bi > sea.tide - 1 && wi > .05 && f > deep * -11) f -= deep * DRAW // and once it has passed, the backwash runs out to sea
       const top = deep * 13; q[i] = f > top ? top : f < -top ? -top : f
     }
-  }
+  } }
   for (let j = 0; j < N; j++) for (let x = from[j], i = j * N + x; x <= to[j]; x++, i++) { // never pour out more than a cell holds
     if (water[i] <= 0) { out[i] = 0; continue }
     const r = qx[i], d = qz[i], l = x ? qx[i - 1] : 0, u = j ? qz[i - N] : 0
@@ -86,7 +110,7 @@ function flow() {
 let turn = 0
 function soak() { // move the water, carry loose sand with it, wet the ground, make foam
   for (let j = turn & 3; j < N; j += 4) for (let x = 0, i = j * N; x < N; x++, i++) if (water[i] <= 0) { const a = damp(sand[i]), k = wet[i]; wet[i] = k + (a - k) * (k > a ? .0044 : .016) }
-  for (let j = 0; j < N; j++) for (let x = from[j], i = j * N + x; x <= to[j]; x++, i++) {
+  for (let j = 0; j < N; j++) { const near = rolls.find(r => r.at[1] && Math.abs(j - HALF - r.at[0]) < 45), froth = near ? near.shape[3] : 1, tame = froth < 1 ? froth : 1, bar = sea.tide - (near ? near.breaks : 0); for (let x = from[j], i = j * N + x; x <= to[j]; x++, i++) {
     const l = x ? qx[i - 1] : 0, u = j ? qz[i - N] : 0, r = qx[i], d = qz[i]
     let w = water[i]
     if (w <= 0 && !l && !u && !r && !d) { agit[i] = agit[i] < .01 ? 0 : agit[i] * .9; foam[i] = foam[i] < .01 ? 0 : foam[i] * .9; vx[i] = vz[i] = 0; continue }
@@ -96,12 +120,14 @@ function soak() { // move the water, carry loose sand with it, wet the ground, m
     water[i] = w
     const m = 2 * (w > .12 ? w : .12), sx = vx[i] = (l + r) / m, sz = vz[i] = (u + d) / m, v = Math.sqrt(sx * sx + sz * sz)
     if (w > .02) wet[i] = Math.min(1, wet[i] + .2)
-    const a = agit[i] += (Math.min(1, v * .3 * Math.min(1, w * 2.5)) - agit[i]) * .2
-    const churn = w > 3 ? 0 : (v > 2.6 ? (v - 2.6) * .05 : 0) + (w - was > .03 ? (w - was - .03) * 2.2 : 0)
+    const rise = w - was, blow = Math.min(5, (v * w > 10 ? (v * w - 10) * .1 : 0) + (rise > .08 ? (rise - .08) * 20 : 0)) // the punch of a breaker, far beyond ordinary wash
+    const a = agit[i] += (Math.min(1, v * .3 * Math.min(1, w * 2.5)) + blow - agit[i]) * .2
+    const churn = (w > 3 ? 0 : (v > 2.6 ? (v - 2.6) * .05 : 0) + (rise > .03 ? (rise - .03) * 2.2 : 0)) * tame + (sand[i] > bar && rise * froth > .2 ? (rise * froth - .2) * .45 : 0)
     foam[i] = Math.min(1, foam[i] * .965 + (w > .02 ? churn : 0))
     if (a > .2) pack[i] = Math.max(0, pack[i] - a * DT * .06)
     if (w > .1) { const e = base[i] - sand[i]; sand[i] += e * a * (1 - pack[i]) * DT * (e < 0 ? .25 : .012) } // waves wash heaps away, and fill holes far more slowly
-  }
+    if (rise * froth > .25 && sand[i] > bar && w < 9 && breaks.length < 40 && (i * 7 + turn * 13) % 61 === 0) breaks.push(i)
+  } }
   for (let j = 0; j < N - 1; j++) for (let x = from[j], i = j * N + x; x <= to[j]; x++, i++) for (let s = 0; s < 2; s++) { // grains roll along the bed
     const q = s ? qz[i] : qx[i]; if (q < .05 && q > -.05 || water[i] > 6) continue
     const n = i + (s ? N : 1), a = q > 0 ? i : n, b = q > 0 ? n : i, v = (q > 0 ? q : -q) / Math.max(.15, water[a]); if (v < 1) continue
@@ -129,12 +155,12 @@ function slump() { // two of the four directions each step, sweeping one way and
 }
 
 export function step() {
-  sea.t += DT; falls.length = 0; turn++
+  sea.t += DT; falls.length = breaks.length = 0; turn++; roll()
   if (rim.length) for (let x = 0, c = 0; x < N; x++) for (let n = 0; n < TRAINS.length; n++) { cols[c++] = phase(n, x - HALF, sea.t); cols[c++] = surge(n, x - HALF, sea.t) }
   for (let r = 0; r < rim.length; r += 2) { // the open sea: waves come in and echoes fade out
     const i = rim[r], z = (i / N | 0) - HALF; let H = -REST
     for (let n = 0, c = i % N * TRAINS.length * 2; n < TRAINS.length; n++, c += 2) if (cols[c + 1]) H += cols[c + 1] * crest(z * TRAINS[n][0] + cols[c])
-    water[i] = Math.max(0, water[i] + (sea.tide + H * sea.swell - sand[i] - water[i]) * rim[r + 1])
+    water[i] = Math.max(0, water[i] + (sea.tide + H * sea.swell + roller(i % N - HALF, z) - sand[i] - water[i]) * rim[r + 1])
   }
   for (const i of source) water[i] = Math.max(water[i], 1.7)
   extent(); flow(); soak(); slump()
