@@ -13,7 +13,7 @@ import { AMBER, TEAL } from './font.js'
 import * as store from './save.js'
 import * as sfx from './audio.js'
 
-const { TOOLS, RADII, pick, stock } = tools, TITLE = { x: 0, z: 34, yaw: .5, pitch: .2, dist: 104 }
+const { TOOLS, RADII, pick, stock } = tools, TICK = 1 / sim.RATE, TITLE = { x: 0, z: 34, yaw: .5, pitch: .2, dist: 104 }
 const saved = store.readGame() ?? {}
 let t = 0, left = 0, level = matchMedia('(pointer:coarse)').matches ? 1 : 0, saveIn = 10, warned = false, auto = true, dayT = saved.day ?? 0, phase = saved.phase ?? 0
 Object.assign(ui, { total: saved.total ?? 0, sound: saved.sound ?? true, volume: saved.volume ?? 1, autoTide: saved.autoTide ?? true, autoDay: saved.autoDay ?? true, beach: BEACHES[saved.beach] ? saved.beach : 0, returning: !!saved.total || !!saved.beach || !!saved.played, touch: pointer.touch })
@@ -27,7 +27,7 @@ function open(i, fresh = false) { // go to a beach, as it was left or as new
   const b = BEACHES[i]; ui.beach = i; tools.forget(); Object.assign(props.world, { placed: [], hidden: [], loose: [], taken: [] }); sim.load(b); ground.setBeach(b); props.plant(b)
   if (fresh) { store.eraseBeach(b.name); saved.seed = (saved.seed ?? 0) + 1 }
   if (fresh || !store.readBeach(b.name)) { sim.load(b); props.bury(b, i * 100 + (saved.seed ?? 0)); if (i === 0 && !fresh) tools.starter(b) }
-  props.gatesChanged(); ground.upload(); refresh()
+  props.gatesChanged(); ground.upload(); ground.upload(); refresh()
 }
 
 Object.assign(tools.events, {
@@ -79,12 +79,12 @@ export function step(dt) { // everything that moves, once per frame
   t += dt; skyTime.value = t; clouds.drift += dt * 9; ground.u.drift.value = t * .012
   if (ui.autoTide) { phase += dt * Math.PI * 2 / 260; sim.sea.tide += (Math.sin(phase) * 2.6 - sim.sea.tide) * Math.min(1, dt * .5) }
   if (ui.autoDay) dayT = (dayT + dt) % DAY; setClock(dayT)
-  left = Math.min(left + dt, sim.DT * 3); let ran = false
-  while (left >= sim.DT) { left -= sim.DT; sim.step(); ran = true; if (sim.falls.length > 3) sfx.slide(); for (let i = 0; i < sim.falls.length; i += 5) { const c = sim.falls[i]; burst(c % N - HALF, sim.sand[c] + .5, (c / N | 0) - HALF, 1, 0xefcf98, 3) }
+  left = Math.min(left + dt, TICK * 2.5)
+  while (left >= TICK) { left -= TICK; sim.step(); ground.upload(); if (sim.falls.length > 3) sfx.slide(); for (let i = 0; i < sim.falls.length; i += 5) { const c = sim.falls[i]; burst(c % N - HALF, sim.sand[c] + .5, (c / N | 0) - HALF, 1, 0xefcf98, 3) }
     if (sim.breaks.length > 5) sfx.crash(Math.max(.2, 1 - now.dist / 400)); for (const c of sim.breaks) burst(c % N - HALF, sim.sand[c] + sim.water[c] + .5, (c / N | 0) - HALF, 2, 0xf4f7f5, 9) }
   if (ui.mode === 'title') { Object.assign(view, TITLE, { yaw: .5 + Math.sin(t * .06) * .5 }); if (W < H) view.dist = 150 }
   const p = stepInput(dt); if (ui.touch !== pointer.touch) { ui.touch = pointer.touch; refresh() }
-  if (ran) ground.upload()
+  ground.between(left / TICK)
   place(dt); tools.preview(ui.mode === 'play' && !ui.menu ? p : null, t, now.dist); props.animate(dt, t); props.washUp(dt); stepGrains(dt)
   sfx.sea(Math.max(0, Math.min(1, (sim.wave(now.x, -50, sim.sea.t) + .3) / 3)), Math.max(.15, 1 - Math.max(0, now.z + 40) / 260 - now.dist / 900)); if (clock.dark < .4 && Math.random() < dt * .03) sfx.gull()
   if (ui.mode !== 'title' && (saveIn -= dt) < 0) save()
