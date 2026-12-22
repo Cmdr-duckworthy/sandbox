@@ -1,6 +1,6 @@
 // Sand and water on one grid. Water is shallow-water flow through cell faces; sand slumps to a slope that depends on how damp and how packed it is.
 import { N, HALF, clamp, ss, hash } from './beaches.js'
-export const DT = 1 / 30, SIZE = N * N
+export const DT = 1 / 30, RATE = 40, SIZE = N * N
 const G = 22, DRY = .004, STEEP = 24, LOOSE = .62 // STEEP: drop per cell that fully packed sand can hold; LOOSE: the same for dry loose sand
 const F = () => new Float32Array(SIZE)
 export const sand = F(), water = F(), wet = F(), pack = F(), foam = F(), base = F(), gate = F(), agit = F(), vx = F(), vz = F() // gate: extra height only water feels; agit: how hard water is working on the sand
@@ -27,17 +27,18 @@ const crest = a => { a = .5 + .5 * Math.sin(a); return a * a * a }
 export const wave = (x, z, t) => { let h = -REST; for (let n = 0; n < TRAINS.length; n++) h += surge(n, x, t) * crest(z * TRAINS[n][0] + phase(n, x, t)); return h * sea.swell + roller(x, z) }
 // Breakers: now and then one wall of water rolls in from far out and up the beach. Each has its own moment, height, slant and kind, worked out from the clock.
 const KINDS = [ // how long the front and the back are, height, how much that varies, push up the beach, froth, curl of the lip, depth of sea it breaks in
-  [13, 34, 8, 4, .009, 2.2, 0, 7], // spilling: crumbles into foam from far out
-  [7, 40, 12, 5, .011, 1, 1, 3.6], // plunging: a steep wall that throws its lip over
-  [8, 30, 10, 4, .01, 1.4, .3, 1.6], // collapsing: the foot gives way before the lip can fall
-  [24, 66, 7, 3, .014, .1, 0, 0], // surging: a smooth swell that never breaks and slides far up the sand
+  [13, 36, 10, 4, .02, 2.2, 0, 7], // spilling: crumbles into foam from far out
+  [7, 44, 14, 5, .022, 1, 1, 3.6], // plunging: a steep wall that throws its lip over
+  [8, 34, 12, 4, .021, 1.4, .3, 1.6], // collapsing: the foot gives way before the lip can fall
+  [24, 66, 9, 3, .029, .1, 0, 0], // surging: a smooth swell that never breaks and slides far up the sand
 ]
 export const ats = new Float32Array(8), shapes = new Float32Array(8), rolls = [0, 4].map(i => ({ at: ats.subarray(i, i + 4), shape: shapes.subarray(i, i + 4), push: 0, breaks: 0 })) // at: the front, height, slant, a number of its own. shape: front, back, curl, froth. ground.js draws the same
-const EVERY = 34, FAR = -460, PACE = 16, DRAW = .14
+export const PACE = 22
+const EVERY = 46, FAR = -460, DRAW = .14, TOP = 18, THICK = .15 // DRAW: pull of the backwash. TOP: the fastest water can run. THICK: how much neighbouring water shares its pace
 function roll() {
   const now = Math.floor(sea.t / EVERY)
   for (const n of [now - 1, now]) {
-    const z = FAR + (sea.t - n * EVERY - hash(n, 1) * 24) * PACE, [front, back, low, more, push, froth, curl, deep] = KINDS[hash(n, 5) * 4 | 0], r = rolls[n & 1]
+    const z = FAR + (sea.t - n * EVERY - hash(n, 1) * 32) * PACE, [front, back, low, more, push, froth, curl, deep] = KINDS[hash(n, 5) * 4 | 0], r = rolls[n & 1]
     r.at.set([z, z > 70 ? 0 : ss(FAR, FAR + 120, z) * (low + more * hash(n, 2)), (hash(n, 3) - .5) * .3, hash(n, 4) * 6]); r.shape.set([front, back, curl, froth]); r.push = push; r.breaks = deep
   }
 }
@@ -88,10 +89,11 @@ function flow() {
       const bn = sand[n] + gate[n], hn = bn + wn, deep = (h > hn ? h : hn) - (bi > bn ? bi : bn)
       if (deep < DRY) { q[i] = 0; continue }
       let f = q[i] * .998 + k * (deep < 14 ? deep : 14) * (h - hn) // waves in deeper water would outrun the grid
-      if (s && r && wi > .3) { const d = j - HALF - r.at[0] - (x - HALF) * r.at[2]; if (d < 6 && d > -50 && f < deep * 11) f += deep * r.at[1] * r.push } // a breaker drives the water behind its front up the beach
+      if (deep > 1 && x && j && j < N - 1 && x < N - 1) { f += (q[i - 1] + q[i + 1] + q[i - N] + q[i + N] - 4 * q[i]) * THICK } // neighbours share their pace, which keeps the front of a wave from breaking into teeth
+      if (s && r && wi > .3) { const d = j - HALF - r.at[0] - (x - HALF) * r.at[2]; if (d < 6 && d > -50 && f < deep * (TOP - 2)) f += deep * r.at[1] * r.push } // a breaker drives the water behind its front up the beach
       f /= 1 + .02 * (f < 0 ? -f : f) / (deep * deep + .02) // friction bites in thin water
       if (s && back && base[n] > base[i] && bi > sea.tide - 1 && wi > .05 && f > deep * -11) f -= deep * DRAW // and once it has passed, the backwash runs out to sea
-      const top = deep * 13; q[i] = f > top ? top : f < -top ? -top : f
+      const top = deep * TOP; q[i] = f > top ? top : f < -top ? -top : f
     }
   } }
   for (let j = 0; j < N; j++) for (let x = from[j], i = j * N + x; x <= to[j]; x++, i++) { // never pour out more than a cell holds

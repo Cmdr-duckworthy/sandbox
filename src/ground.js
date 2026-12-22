@@ -4,15 +4,16 @@ import { scene, NOISE, skyTime } from './render.js'
 import { N, HALF, riverLevel } from './beaches.js'
 import * as sim from './sim.js'
 
-const heights = new Float32Array(N * N * 2), marks = new Uint8Array(N * N * 4) // sand and water; dampness, packing, foam
+const heights = new Float32Array(N * N * 4), marks = new Uint8Array(N * N * 4) // sand and water now, then one step ago; dampness, packing, foam
 const tex = (d, f, t, filter) => Object.assign(new THREE.DataTexture(d, N, N, f, t), { minFilter: filter, magFilter: filter, needsUpdate: true })
-const heightTex = tex(heights, THREE.RGFormat, THREE.FloatType, THREE.NearestFilter), markTex = tex(marks, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter)
+const heightTex = tex(heights, THREE.RGBAFormat, THREE.FloatType, THREE.NearestFilter), markTex = tex(marks, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter)
 export const cursor = new THREE.Vector4(0, 0, 0, 0) // x, z, radius, and how strongly the ring shows
-export const u = { hTex: { value: heightTex }, mTex: { value: markTex }, time: skyTime, seaT: { value: new THREE.Vector3() }, cursor: { value: cursor }, rolls: { value: sim.ats }, shapes: { value: sim.shapes }, drift: { value: 0 } } // seaT: time, tide and swell
+const ats = new Float32Array(8)
+export const u = { hTex: { value: heightTex }, mTex: { value: markTex }, time: skyTime, seaT: { value: new THREE.Vector3() }, cursor: { value: cursor }, rolls: { value: ats }, shapes: { value: sim.shapes }, drift: { value: 0 }, blend: { value: 1 } } // seaT: time, tide and swell
 
-const COMMON = `uniform sampler2D hTex,mTex;uniform float time,drift;uniform vec3 seaT;uniform vec4 cursor,rolls[2],shapes[2];
+const COMMON = `uniform sampler2D hTex,mTex;uniform float time,drift,blend;uniform vec3 seaT;uniform vec4 cursor,rolls[2],shapes[2];
 const float HALF=${HALF.toFixed(1)};const int LAST=${N - 1};
-vec2 cellAt(ivec2 p){return texelFetch(hTex,clamp(p,ivec2(0),ivec2(LAST)),0).rg;}
+vec2 cellAt(ivec2 p){vec4 c=texelFetch(hTex,clamp(p,ivec2(0),ivec2(LAST)),0);return mix(c.ba,c.rg,blend);}
 float topAt(ivec2 p){vec2 c=cellAt(p);return c.r+c.g;}
 float swell(vec2 p){float t=seaT.x,h=-${sim.REST},a;${sim.TRAINS.map(([kz, kx, w, high, r1, r2], n) => { const f = v => v.toFixed(4); return `
   a=.5+.5*sin(p.y*${f(kz)}+p.x*(${f(kx)})-t*${f(w)}+${f(n * 2.4)}+sin(p.x*.023+t*.19+${f(n)})*.9);h+=max(0.,.42+.95*sin(t*${f(r1)}+p.x*.011+${f(n * 1.9)})*sin(t*${f(r2)}-p.x*.017+${f(n * 4.1)}))*${f(high)}*a*a*a;` }).join('')}
@@ -82,7 +83,8 @@ const FRAG = `
     c=mix(c,skyCol(reflect(look,vec3(0.,1.,0.))),(.04+.26*pow(1.-abs(look.y),3.))*smoothstep(.05,.6,deep));
     if(tw>.991-.2*path)c=mix(hex(0xdbe4ee),hex(0xffe9c0),max(path,.4));
     float face=smoothstep(3.,6.,deep)*steep;c=mix(c,mix(hex(0x2f7f92),hex(0x6fd0c4),smoothstep(.35,.65,vn(vec2(p.x/7.,p.y/2.2-time*1.5)))),face*.75); // light comes through the steep face of a breaker
-    vec2 fall=p.xz+vec2(p.y*.35,p.y*1.3)*steep;float lace=vn(fall/1.7+vec2(time*.2,-time*.5)),lace2=vn(fall/.8+9.);
+    vec2 slow=vec2(time*.2,-time*.5);float lace=vn(p.xz/1.7+slow),lace2=vn(p.xz/.8+9.);
+    for(int i=0;i<2;i++){float d=p.z-rolls[i].x-p.x*rolls[i].z,w=rolls[i].y>0.?smoothstep(-34.,-14.,d)*(1.-smoothstep(12.,26.,d)):0.;if(w>0.){vec2 q=vec2(p.x,d+p.y*.8);lace=mix(lace,vn(q/1.7+slow),w);lace2=mix(lace2,vn(q/.8+9.),w);}} // white water travels with its wave
     float f=foam+(1.-smoothstep(.03,.34,deep))*(.5+.35*sin(time*.7+p.x*.05+brush*6.));
 #ifdef RING
     f=(1.-smoothstep(.2,.8,deep))*.8;if(sin(deep*3.2+time*1.1+brush*7.)>.93&&deep<3.)f=1.;
@@ -156,6 +158,9 @@ export function setBeach(b) { // work out the scenery around a new beach
 }
 export function upload() {
   const { sand, water, wet, pack, foam } = sim
-  for (let i = 0, j = 0, k = 0; i < sim.SIZE; i++, j += 2, k += 4) { heights[j] = sand[i]; heights[j + 1] = water[i]; marks[k] = wet[i] * 255; marks[k + 1] = pack[i] * 255; marks[k + 2] = foam[i] * 255 }
-  heightTex.needsUpdate = markTex.needsUpdate = true; u.seaT.value.set(sim.sea.t, sim.sea.tide, sim.sea.swell)
+  for (let i = 0, j = 0, k = 0; i < sim.SIZE; i++, j += 4, k += 4) { heights[j + 2] = heights[j]; heights[j + 3] = heights[j + 1]; heights[j] = sand[i]; heights[j + 1] = water[i]; marks[k] = wet[i] * 255; marks[k + 1] = pack[i] * 255; marks[k + 2] = foam[i] * 255 }
+  heightTex.needsUpdate = markTex.needsUpdate = true
+}
+export function between(k) { // the simulation moves in steps; the picture glides from the last one to the newest. k: how far along
+  const late = (1 - k) * sim.DT; u.blend.value = k; u.seaT.value.set(sim.sea.t - late, sim.sea.tide, sim.sea.swell); ats.set(sim.ats); ats[0] -= late * sim.PACE; ats[4] -= late * sim.PACE
 }
