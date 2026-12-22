@@ -28,7 +28,7 @@ On a phone, one finger uses the tool. Two fingers move the view, pinch to zoom a
 ## How it works
 
 - Dry sand slumps. Damp sand holds a slope, and packed sand (towers, walls, smoothed sand) stands upright until water washes at its foot.
-- Water flows, pools and carries loose sand with it. Waves come in from the open sea, and the tide goes up and down by itself unless you hold it in the menu.
+- Water flows, pools and carries loose sand with it. Waves come in from the open sea, and now and then a big breaker spills, plunges, collapses or surges up the beach and takes castles with it. High tide lets them reach further. The tide goes up and down by itself unless you hold it in the menu.
 - To draw a wall, drag from one end to the other. Gates and decor face the way you drag. Tap a gate to open or shut it, and tap decor with the decor tool to pick it up.
 - Finds are buried in the sand (look for glints) and wash up on the shore. They become decor, and they unlock tools, decorations and three more beaches. Free build in the menu unlocks everything.
 - With an empty hand you can pick up finds and decor without disturbing the sand.

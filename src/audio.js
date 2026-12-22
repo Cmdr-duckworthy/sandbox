@@ -42,6 +42,7 @@ export const pour = () => every('pour', .07) && (hit({ vol: .08, dur: .12, f0: 1
 export const pat = () => every('pat', .07) && hit({ vol: .28, dur: .09, f0: 1100, f1: 260, thump: 190 })
 export const thump = () => hit({ vol: .5, dur: .22, f0: 1300, f1: 140, thump: 125 })
 export const slide = () => every('slide', .22) && hit({ vol: .12, dur: .4, f0: 1700, f1: 380, attack: .05 })
+export const crash = near => every('crash', 1.1) && (hit({ vol: .5 * near, dur: 1.5, f0: 900, f1: 90, attack: .12, thump: 62 }), hit({ vol: .13 * near, dur: 2.2, f0: 3400, f1: 900, type: 'bandpass', q: .5, attack: .25 }))
 export const clunk = () => { hit({ vol: .35, dur: .13, f0: 1500, f1: 200, thump: 160 }); hit({ vol: .15, dur: .4, f0: 700, f1: 1600, type: 'bandpass', q: 2, attack: .1 }) }
 export const pop = f => note(f, .11, .12, 0, 'triangle', f * 1.7)
 export const click = () => note(820, .04, .05, 0, 'square', 620)

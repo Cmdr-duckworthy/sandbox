@@ -8,15 +8,16 @@ const heights = new Float32Array(N * N * 2), marks = new Uint8Array(N * N * 4) /
 const tex = (d, f, t, filter) => Object.assign(new THREE.DataTexture(d, N, N, f, t), { minFilter: filter, magFilter: filter, needsUpdate: true })
 const heightTex = tex(heights, THREE.RGFormat, THREE.FloatType, THREE.NearestFilter), markTex = tex(marks, THREE.RGBAFormat, THREE.UnsignedByteType, THREE.LinearFilter)
 export const cursor = new THREE.Vector4(0, 0, 0, 0) // x, z, radius, and how strongly the ring shows
-export const u = { hTex: { value: heightTex }, mTex: { value: markTex }, time: skyTime, seaT: { value: new THREE.Vector3() }, cursor: { value: cursor }, drift: { value: 0 } } // seaT: time, tide and swell
+export const u = { hTex: { value: heightTex }, mTex: { value: markTex }, time: skyTime, seaT: { value: new THREE.Vector3() }, cursor: { value: cursor }, rolls: { value: sim.ats }, shapes: { value: sim.shapes }, drift: { value: 0 } } // seaT: time, tide and swell
 
-const COMMON = `uniform sampler2D hTex,mTex;uniform float time,drift;uniform vec3 seaT;uniform vec4 cursor;
+const COMMON = `uniform sampler2D hTex,mTex;uniform float time,drift;uniform vec3 seaT;uniform vec4 cursor,rolls[2],shapes[2];
 const float HALF=${HALF.toFixed(1)};const int LAST=${N - 1};
 vec2 cellAt(ivec2 p){return texelFetch(hTex,clamp(p,ivec2(0),ivec2(LAST)),0).rg;}
 float topAt(ivec2 p){vec2 c=cellAt(p);return c.r+c.g;}
 float swell(vec2 p){float t=seaT.x,h=-${sim.REST},a;${sim.TRAINS.map(([kz, kx, w, high, r1, r2], n) => { const f = v => v.toFixed(4); return `
   a=.5+.5*sin(p.y*${f(kz)}+p.x*(${f(kx)})-t*${f(w)}+${f(n * 2.4)}+sin(p.x*.023+t*.19+${f(n)})*.9);h+=max(0.,.42+.95*sin(t*${f(r1)}+p.x*.011+${f(n * 1.9)})*sin(t*${f(r2)}-p.x*.017+${f(n * 4.1)}))*${f(high)}*a*a*a;` }).join('')}
-  return seaT.y+h*seaT.z;}`
+  h*=seaT.z;float b=0.;for(int i=0;i<2;i++){vec4 r=rolls[i];float d=p.y-r.x-p.x*r.z-sin(p.x*.03+r.w)*5.,k=d/(d>0.?shapes[i].x:shapes[i].y);b+=r.y*(.8+.2*sin(p.x*.021+r.w*2.))*exp(-k*k);}
+  return seaT.y+h+b*(1.-smoothstep(-110.,-50.,p.y));}`
 // Where a vertex sits. Ring vertices start out equal to the edge of the grid, then ease into the open sea and hills
 const PLACE = `
 #ifdef RING
@@ -25,7 +26,10 @@ const PLACE = `
   float lv=c2.g>0.?mix(c2.r+c2.g,open2,k2):away<.5?-99.:open2;float sd=mix(c2.r,extra.x,k2);
   vec3 spot=vec3(position.x,max(sd,lv),position.z);
 #else
-  ivec2 p2=ivec2(position.xz+HALF+.5);vec2 c2=cellAt(p2);vec3 spot=vec3(position.x,c2.r+c2.g,position.z);
+  ivec2 p2=ivec2(position.xz+HALF+.5);vec2 c2=cellAt(p2);vec3 spot=vec3(position.x,c2.r+c2.g,position.z);float lip=0.;
+  if(c2.g>1.)for(int i=0;i<2;i++)if(shapes[i].z>0.&&abs(position.z-rolls[i].x-position.x*rolls[i].z)<45.){ // the top of a plunging wave is thrown forward over its own foot
+    float drop=spot.y-topAt(p2+ivec2(0,7));lip=max(lip,shapes[i].z*smoothstep(3.,8.,drop)*smoothstep(1.,4.,c2.g)*(1.-smoothstep(3.,5.5,seaT.y-c2.r)));}
+  spot.z+=lip*8.;spot.y-=lip*lip*1.2;
 #endif`
 
 const FRAG = `
@@ -34,10 +38,10 @@ const FRAG = `
 #ifdef RING
   sandY=vS.x;level=vS.y;foam=0.;packed=0.;damp=clamp(.62-(sandY-seaT.y)*.075,.06,1.);if(level>sandY)damp=1.;
 #else
-  vec2 g2=p.xz+HALF;ivec2 b2=ivec2(floor(g2));vec2 f2=g2-vec2(b2);float ws=0.,ls=0.;sandY=0.;
+  vec2 g2=vG.xy+HALF;ivec2 b2=ivec2(floor(g2));vec2 f2=g2-vec2(b2);float ws=0.,ls=0.;sandY=0.;
   for(int j=0;j<2;j++)for(int i=0;i<2;i++){vec2 c=cellAt(b2+ivec2(i,j));float w=(i==0?1.-f2.x:f2.x)*(j==0?1.-f2.y:f2.y);sandY+=c.r*w;if(c.g>.01){ws+=w;ls+=w*(c.r+c.g);}}
   level=ws>.001?ls/ws:-99.;if(ws<.999&&p.y>level+.3)level=-99.; // water never climbs the wall beside it
-  vec4 mk=texture2D(mTex,(g2+.5)/${N}.);damp=mk.r;packed=mk.g;foam=mk.b;
+  vec4 mk=texture2D(mTex,(g2+.5)/${N}.);damp=mk.r;packed=mk.g;foam=max(mk.b,smoothstep(.82,1.,vG.z)*.8);
 #endif
   float deep=level-sandY,up=clamp(vUp,0.,1.);float fine=1.-smoothstep(60.,240.,dist),close=1.-smoothstep(14.,70.,dist);
   float steep=0.;
@@ -77,12 +81,13 @@ const FRAG = `
     float tw=hs(cell+floor(time*2.5+hs(cell+3.)*7.)*.61),path=smoothstep(.9,1.,sunny)*smoothstep(50.,500.,dist);path*=path;
     c=mix(c,skyCol(reflect(look,vec3(0.,1.,0.))),(.04+.26*pow(1.-abs(look.y),3.))*smoothstep(.05,.6,deep));
     if(tw>.991-.2*path)c=mix(hex(0xdbe4ee),hex(0xffe9c0),max(path,.4));
-    float lace=vn(p.xz/1.7+vec2(time*.2,-time*.5)),lace2=vn(p.xz/.8+9.);
+    float face=smoothstep(3.,6.,deep)*steep;c=mix(c,mix(hex(0x2f7f92),hex(0x6fd0c4),smoothstep(.35,.65,vn(vec2(p.x/7.,p.y/2.2-time*1.5)))),face*.75); // light comes through the steep face of a breaker
+    vec2 fall=p.xz+vec2(p.y*.35,p.y*1.3)*steep;float lace=vn(fall/1.7+vec2(time*.2,-time*.5)),lace2=vn(fall/.8+9.);
     float f=foam+(1.-smoothstep(.03,.34,deep))*(.5+.35*sin(time*.7+p.x*.05+brush*6.));
 #ifdef RING
     f=(1.-smoothstep(.2,.8,deep))*.8;if(sin(deep*3.2+time*1.1+brush*7.)>.93&&deep<3.)f=1.;
 #endif
-    if(f*(.62+.6*lace+.25*lace2)>.55)c=mix(hex(0xf9f4f3),hex(0xcfe6e2),step(f*(.62+.6*lace),.6));
+    if(f*(.62+.6*lace+.25*lace2)>.55)c=mix(hex(0xf9f4f3),hex(0xcfe6e2),step(f*(.62+.6*lace),.6+.32*smoothstep(.45,.9,foam)));
   }else{
     // Wet sheen: soaked flat sand mirrors the sky, with a sparkle here and there
     float sheen=smoothstep(.72,.98,damp)*(1.-steep)*smoothstep(.75,.95,up);
@@ -104,11 +109,11 @@ function material(ring) {
   m.customProgramCacheKey = () => 'ground' + ring // three.js would otherwise take both for the same shader
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u)
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${defs}varying vec3 vW;varying float vUp;${COMMON}`)
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${defs}varying vec3 vW,vG;varying float vUp;${COMMON}`)
       .replace('#include <beginnormal_vertex>', PLACE + (ring ? '\nvS=vec2(sd,lv);vec3 objectNormal=normal;if(lv>sd||away<30.)objectNormal=vec3(0.,1.,0.);'
         : '\nvec3 objectNormal=normalize(vec3(topAt(p2-ivec2(1,0))-topAt(p2+ivec2(1,0)),2.,topAt(p2-ivec2(0,1))-topAt(p2+ivec2(0,1))));') + 'vUp=objectNormal.y;')
-      .replace('#include <begin_vertex>', 'vec3 transformed=spot;vW=spot;')
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${ring ? '#define RING\nvarying vec2 vS;\n' : ''}varying vec3 vW;varying float vUp;${COMMON}${NOISE}\nfloat small3(vec2 p){return vn(p*.6)-.5;}`)
+      .replace('#include <begin_vertex>', 'vec3 transformed=spot;vW=spot;' + (ring ? '' : 'vG=vec3(position.xz,lip);'))
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${ring ? '#define RING\nvarying vec2 vS;\n' : ''}varying vec3 vW,vG;varying float vUp;${COMMON}${NOISE}\nfloat small3(vec2 p){return vn(p*.6)-.5;}`)
       .replace('#include <normal_fragment_begin>', ring ? 'vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;' : `vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;
         {vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));if(dot(fn,vViewPosition)<0.)fn=-fn;normal=normalize(mix(normal,fn,(1.-smoothstep(.66,.86,vUp))));}`)
       .replace('#include <color_fragment>', FRAG)

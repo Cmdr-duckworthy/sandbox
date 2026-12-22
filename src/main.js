@@ -80,7 +80,8 @@ export function step(dt) { // everything that moves, once per frame
   if (ui.autoTide) { phase += dt * Math.PI * 2 / 260; sim.sea.tide += (Math.sin(phase) * 2.6 - sim.sea.tide) * Math.min(1, dt * .5) }
   if (ui.autoDay) dayT = (dayT + dt) % DAY; setClock(dayT)
   left = Math.min(left + dt, sim.DT * 3); let ran = false
-  while (left >= sim.DT) { left -= sim.DT; sim.step(); ran = true; if (sim.falls.length > 3) sfx.slide(); for (let i = 0; i < sim.falls.length; i += 5) { const c = sim.falls[i]; burst(c % N - HALF, sim.sand[c] + .5, (c / N | 0) - HALF, 1, 0xefcf98, 3) } }
+  while (left >= sim.DT) { left -= sim.DT; sim.step(); ran = true; if (sim.falls.length > 3) sfx.slide(); for (let i = 0; i < sim.falls.length; i += 5) { const c = sim.falls[i]; burst(c % N - HALF, sim.sand[c] + .5, (c / N | 0) - HALF, 1, 0xefcf98, 3) }
+    if (sim.breaks.length > 5) sfx.crash(Math.max(.2, 1 - now.dist / 400)); for (const c of sim.breaks) burst(c % N - HALF, sim.sand[c] + sim.water[c] + .5, (c / N | 0) - HALF, 2, 0xf4f7f5, 9) }
   if (ui.mode === 'title') { Object.assign(view, TITLE, { yaw: .5 + Math.sin(t * .06) * .5 }); if (W < H) view.dist = 150 }
   const p = stepInput(dt); if (ui.touch !== pointer.touch) { ui.touch = pointer.touch; refresh() }
   if (ran) ground.upload()
