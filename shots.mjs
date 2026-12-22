@@ -22,6 +22,7 @@ const SHOTS = {
   delta: ['desk', `game.act.play();game.ui.hint=0;game.act.free();game.open(3);${cam(0, 0, .3, .8, 280)}` + run(500)],
   decor: ['desk', `game.act.play();game.ui.hint=0;game.act.free();game.act.tool(8);{let i=0;for(const k in game.props.KINDS)game.props.world.placed.push({k,x:-52+(i++%7)*17,z:58+(i>7?18:0),r:.4})};${cam(0, 62, .1, .45, 88)}` + run(40)],
   tall: ['tall', `game.act.play();` + run(40)], tallmenu: ['tall', `game.act.play();game.ui.hint=0;game.act.menu();` + run(10)], talldecor: ['tall', `game.act.play();game.ui.hint=0;game.act.tool(8);` + run(10)],
+  sidedecor: ['side', `game.act.play();game.ui.hint=0;game.act.tool(8);` + run(10)],
   side: ['side', `game.act.play();` + run(40)], sidemenu: ['side', `game.act.play();game.act.menu();` + run(10)],
 }
 const jobs = Object.entries(SHOTS).filter(([n]) => !only.length || only.includes(n))

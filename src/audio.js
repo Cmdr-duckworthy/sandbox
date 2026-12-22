@@ -1,5 +1,5 @@
 // Every sound is made from one noise buffer and a few oscillators, the same way pixel-jet does it.
-let ctx, out, noise, surf, hiss, muted = false, voices = 0
+let ctx, out, noise, surf, hiss, muted = false, level = 1, voices = 0
 const last = {}
 const gain = v => { const g = ctx.createGain(); g.gain.value = v; return g }
 const filter = (type, f, q = .7) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; return b }
@@ -12,11 +12,12 @@ export function start() {
   try { navigator.audioSession.type = 'ambient' } catch {} // iPhone: play along with the player's own music instead of stopping it
   try { ctx = new AudioContext() } catch { return }
   noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate); const a = noise.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1
-  out = gain(muted ? 0 : .8); const limit = ctx.createDynamicsCompressor(); chain(out, limit, ctx.destination); surf = loop('lowpass', 420, .4); hiss = loop('bandpass', 2600, .4)
+  out = gain(loud()); const limit = ctx.createDynamicsCompressor(); chain(out, limit, ctx.destination); surf = loop('lowpass', 420, .4); hiss = loop('bandpass', 2600, .4)
 }
 export const pause = () => { if (ctx?.state === 'running') ctx.suspend() }
 export const resume = () => { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}) }
-export function mute(m) { muted = m; if (ctx) out.gain.setTargetAtTime(m ? 0 : .8, ctx.currentTime, .03) }
+const loud = () => muted ? 0 : .8 * level ** 2 // squared, so the slider sounds even
+export function volume(v, m) { level = v; muted = m; if (ctx) out.gain.setTargetAtTime(loud(), ctx.currentTime, .03) }
 export function sea(crest, close) { // crest: 0 to 1 as a wave comes in. close: how near the listener is to the shore
   if (!ctx) return
   const t = ctx.currentTime; surf.g.setTargetAtTime((.05 + crest * .17) * close, t, .3); surf.f.setTargetAtTime(260 + crest * 520, t, .3); hiss.g.setTargetAtTime(crest * crest * .035 * close, t, .4)
@@ -44,6 +45,7 @@ export const slide = () => every('slide', .22) && hit({ vol: .12, dur: .4, f0: 1
 export const clunk = () => { hit({ vol: .35, dur: .13, f0: 1500, f1: 200, thump: 160 }); hit({ vol: .15, dur: .4, f0: 700, f1: 1600, type: 'bandpass', q: 2, attack: .1 }) }
 export const pop = f => note(f, .11, .12, 0, 'triangle', f * 1.7)
 export const click = () => note(820, .04, .05, 0, 'square', 620)
+export const tick = () => every('tick', .12) && click() // so a new volume can be heard
 export const no = () => note(240, .12, .08, 0, 'triangle', 170)
 export const find = () => [659, 784, 988].forEach((f, i) => note(f, .22, .1, i * .075))
 export const unlock = () => [523, 659, 784, 1047].forEach((f, i) => note(f, .34, .11, i * .11))

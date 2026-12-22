@@ -16,11 +16,11 @@ import * as sfx from './audio.js'
 const { TOOLS, RADII, pick, stock } = tools, TITLE = { x: 0, z: 34, yaw: .5, pitch: .2, dist: 104 }
 const saved = store.readGame() ?? {}
 let t = 0, left = 0, level = matchMedia('(pointer:coarse)').matches ? 1 : 0, saveIn = 10, warned = false, auto = true, dayT = saved.day ?? 0, phase = saved.phase ?? 0
-Object.assign(ui, { total: saved.total ?? 0, sound: saved.sound ?? true, autoTide: saved.autoTide ?? true, autoDay: saved.autoDay ?? true, beach: BEACHES[saved.beach] ? saved.beach : 0, returning: !!saved.total || !!saved.beach || !!saved.played, touch: pointer.touch })
-stock.n = saved.stock ?? { shell: 2, star: 1 }; stock.free = saved.free ?? false; sim.sea.tide = saved.tide ?? 0; sfx.mute(!ui.sound)
+Object.assign(ui, { total: saved.total ?? 0, sound: saved.sound ?? true, volume: saved.volume ?? 1, autoTide: saved.autoTide ?? true, autoDay: saved.autoDay ?? true, beach: BEACHES[saved.beach] ? saved.beach : 0, returning: !!saved.total || !!saved.beach || !!saved.played, touch: pointer.touch })
+stock.n = saved.stock ?? { shell: 2, star: 1 }; stock.free = saved.free ?? false; sim.sea.tide = saved.tide ?? 0; sfx.volume(ui.volume, !ui.sound)
 
 function save() {
-  const ok = store.writeBeach(BEACHES[ui.beach].name) && store.writeGame({ total: ui.total, sound: ui.sound, autoTide: ui.autoTide, autoDay: ui.autoDay, beach: ui.beach, stock: stock.n, free: stock.free, tide: sim.sea.tide, day: dayT, phase, seed: saved.seed, played: ui.mode !== 'title' || ui.returning })
+  const ok = store.writeBeach(BEACHES[ui.beach].name) && store.writeGame({ total: ui.total, sound: ui.sound, volume: ui.volume, autoTide: ui.autoTide, autoDay: ui.autoDay, beach: ui.beach, stock: stock.n, free: stock.free, tide: sim.sea.tide, day: dayT, phase, seed: saved.seed, played: ui.mode !== 'title' || ui.returning })
   saveIn = 12; if (!ok && !warned) { warned = true; toast('THIS BROWSER WILL NOT KEEP YOUR BEACH') }
 }
 function open(i, fresh = false) { // go to a beach, as it was left or as new
@@ -41,12 +41,13 @@ Object.assign(tools.events, {
 const locked = need => has(need) ? false : (toast(`FIND ${need - ui.total} MORE TO UNLOCK`), sfx.no(), true)
 Object.assign(act, {
   play() { sfx.start(); sfx.pop(420); ui.mode = 'play'; Object.assign(view, { x: 0, z: 26, yaw: .35, pitch: .52, dist: W < H ? 150 : 118 }); if (!ui.returning) ui.hint = performance.now() + 12000; nameTool(); canvas.parentElement.focus() },
-  sound() { ui.sound = !ui.sound; sfx.start(); sfx.mute(!ui.sound); sfx.click() },
+  sound() { ui.sound = !ui.sound; ui.volume ||= .5; sfx.start(); sfx.volume(ui.volume, !ui.sound); sfx.click() },
+  volume(v) { ui.volume = v; ui.sound = v > 0; sfx.volume(v, !ui.sound); sfx.tick() },
   menu() { ui.menu = !ui.menu; ui.asked = 0; sfx.click() },
   photo() { ui.mode = ui.mode === 'photo' ? 'play' : 'photo'; ui.menu = false; pointer.looking = ui.mode === 'photo'; sfx.click() },
   save: savePhoto,
   tilt() { const p = view.pitch; view.pitch = p > 1.1 ? .16 : p > .65 ? 1.35 : p > .35 ? .85 : .52; sfx.click() },
-  tool(i) { if (locked(TOOLS[i].need)) return; pick.tool = i; sfx.click(); nameTool() },
+  tool(i) { if (locked(TOOLS[i].need)) return; pick.tool = i === pick.tool ? tools.HAND : i; sfx.click(); nameTool() }, // the tool already in hand is put away
   decor(k) { const d = props.KINDS[k]; if (d.free && locked(d.free)) return; pick.decor = k; sfx.click(); nameTool() },
   size(d) { pick.size = Math.max(0, Math.min(RADII.length - 1, pick.size + d)); sfx.click(); refresh() },
   undo() { if (!tools.undo()) sfx.no() },
@@ -69,7 +70,7 @@ connect(() => ui.mode !== 'title' && !ui.menu, e => { // returns true when the k
   if (e.code === 'Escape' && ui.mode !== 'title') { ui.mode === 'photo' ? act.photo() : act.menu(); refresh(); return true }
   if (ui.mode !== 'play' || ui.menu) return false
   if (e.code === 'KeyZ') act.undo(); else if (e.metaKey || e.ctrlKey) return false
-  else if (n && TOOLS[n - 1]) act.tool(n - 1); else if (e.code === 'BracketLeft') act.size(-1); else if (e.code === 'BracketRight') act.size(1)
+  else if (e.code === 'Digit0') act.tool(tools.HAND); else if (n && TOOLS[n - 1]) act.tool(n - 1); else if (e.code === 'BracketLeft') act.size(-1); else if (e.code === 'BracketRight') act.size(1)
   else if (e.code === 'KeyR') { pick.turn += Math.PI / 8 } else if (e.code === 'KeyP') act.photo(); else if (e.code === 'KeyM') act.menu(); else return false
   refresh(); return true
 })

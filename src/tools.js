@@ -9,8 +9,9 @@ import * as sfx from './audio.js'
 const { sand, water, wet, pack, cren, base } = sim
 export const TOOLS = [ // need: how many finds unlock it. drag: works while you hold; the others show a preview and build when you let go
   { k: 'dig', name: 'DIG', need: 0, drag: true }, { k: 'pile', name: 'PILE', need: 0, drag: true }, { k: 'smooth', name: 'SMOOTH', need: 0, drag: true }, { k: 'wet', name: 'WATER', need: 0, drag: true },
-  { k: 'tower', name: 'TOWER', need: 0 }, { k: 'wall', name: 'WALL', need: 1 }, { k: 'battlement', name: 'BATTLEMENTS', need: 2, drag: true }, { k: 'gate', name: 'SLUICE GATE', need: 10 }, { k: 'decor', name: 'DECOR', need: 0 },
+  { k: 'tower', name: 'TOWER', need: 0 }, { k: 'wall', name: 'WALL', need: 1 }, { k: 'battlement', name: 'BATTLEMENTS', need: 2, drag: true }, { k: 'gate', name: 'SLUICE GATE', need: 10 }, { k: 'decor', name: 'DECOR', need: 0 }, { k: 'hand', name: 'EMPTY HAND', need: 0, drag: true },
 ]
+export const HAND = TOOLS.findIndex(t => t.k === 'hand')
 export const RADII = [3, 4.5, 6.5, 9, 13]
 export const pick = { tool: 0, size: 2, decor: 'shell', turn: 0 }
 export const radius = () => RADII[pick.size]
@@ -49,6 +50,7 @@ export function undo() {
 
 const SANDY = () => wetAt > .5 ? 0xa5764f : 0xefcf98; let wetAt = 0
 const BRUSH = {
+  hand() {},
   dig(x, z, r, dt) {
     each(x, z, r, (i, d) => { const h = sand[i] - (1 - d * d) * (5 + r) * dt; sand[i] = Math.max(Math.min(sand[i], base[i] - 13), h, -14); pack[i] *= .8; cren[i] = 0; if (base[i] - sand[i] > 1) wet[i] = Math.max(wet[i], .5) })
   },
@@ -103,11 +105,14 @@ export function move(p) { if (!stroke) return; stroke.x = clamp(p.x, -LIMIT, LIM
 function apply(dt) {
   const { t, x, z } = stroke, r = radius(), n = Math.max(1, Math.min(8, Math.ceil(Math.hypot(x - (stroke.lx ?? x), z - (stroke.lz ?? z)) / (r * .5)))), lx = stroke.lx ?? x, lz = stroke.lz ?? z
   for (let i = 1; i <= n; i++) BRUSH[t.k](lx + (x - lx) * i / n, lz + (z - lz) * i / n, r, dt / n * Math.min(n, 2.5))
-  stroke.lx = x; stroke.lz = z; collect(x, z, r)
+  stroke.lx = x; stroke.lz = z; collect(x, z, t.k === 'hand' ? 4 : r)
 }
+const bare = o => ground(o.x, o.z) < o.y + 1.4 // no longer under the sand
 function collect(x, z, r) { // anything uncovered or washed up under the brush is yours
+  const n = world.taken.length
   for (const o of [...world.loose]) if (Math.hypot(o.x - x, o.z - z) < r + 1.5) take(o, world.loose, () => events.found(o.k))
-  for (const o of [...world.hidden]) if (Math.hypot(o.x - x, o.z - z) < r && ground(o.x, o.z) < o.y + 1.4) { take(o, world.hidden, () => events.found(o.k)); burst(o.x, o.y + 2, o.z, 14, 0xffe9a0, 8) }
+  for (const o of [...world.hidden]) if (Math.hypot(o.x - x, o.z - z) < r && bare(o)) { take(o, world.hidden, () => events.found(o.k)); burst(o.x, o.y + 2, o.z, 14, 0xffe9a0, 8) }
+  if (world.taken.length > n) stroke.got = true
 }
 export function step(dt) { // once per frame while a tool is held down
   if (!stroke?.t.drag) return
@@ -122,13 +127,13 @@ export function end() {
   if (!stroke) return
   const { t, x, z, x0, z0, moved } = stroke; let kind = ''
   if (!t.drag) collect(x, z, 3)
-  const old = !moved && near(x0, z0)
+  const old = !moved && !stroke.got && near(x0, z0)
   if (old?.k === 'gate' && t.k !== 'dig') { old.open = !old.open; gatesChanged(); sfx.clunk(); kind = 'props' } // any tool can work a gate
   else if (t.k === 'tower') { tower(x, z); puff(x, z, towerShape().r); sfx.thump() }
   else if (t.k === 'wall') { if (moved) { wall(x0, z0, x, z); for (let i = 0; i <= 6; i++) puff(x0 + (x - x0) * i / 6, z0 + (z - z0) * i / 6, 2); sfx.thump() } else events.refuse('DRAG TO DRAW A WALL') }
-  else if (t.k === 'gate' || t.k === 'decor') {
+  else if (t.k === 'gate' || t.k === 'decor' || t.k === 'hand' && old) {
     const k = t.k === 'gate' ? 'gate' : pick.decor
-    if (old && t.k === 'decor') { world.placed.splice(world.placed.indexOf(old), 1); spend(old.k, -1); sfx.pop(520); kind = 'props'; burst(x0, ground(x0, z0) + 2, z0, 6, 0xfffdf5) }
+    if (old && t.k !== 'gate') { world.placed.splice(world.placed.indexOf(old), 1); spend(old.k, -1); sfx.pop(520); kind = 'props'; burst(x0, ground(x0, z0) + 2, z0, 6, 0xfffdf5) }
     else if (world.placed.length >= 200) events.refuse('THE BEACH IS FULL')
     else if (!has(k)) events.refuse('NONE LEFT. DIG FOR MORE')
     else { spend(k, 1); world.placed.push({ k, x: x0, z: z0, r: angle(), age: 0 }); if (k === 'gate') gatesChanged(); sfx.pop(420); kind = 'props'; burst(x0, ground(x0, z0) + 1, z0, 6, SANDY(), 5) }
@@ -143,7 +148,7 @@ export function preview(p, t, camDist) { // the ring on the sand, the see-throug
   const T = TOOLS[pick.tool], r = radius(), big = Math.min(2.2, Math.max(.8, camDist / 95)); held.visible = ghost.visible = false; cursor.w = 0
   if (!p) return
   const s = stroke, x = s && !T.drag && T.k !== 'tower' ? s.x0 : p.x, z = s && !T.drag && T.k !== 'tower' ? s.z0 : p.z, y = ground(x, z)
-  const hover = !s && near(x, z), on = hover && (hover.k === 'gate' || T.k === 'decor') ? hover : null
+  const hover = !s && near(x, z), on = hover && (hover.k === 'gate' || T.k === 'decor' || T.k === 'hand') ? hover : T.k === 'hand' ? near(x, z, world.loose, 2) ?? near(x, z, world.hidden.filter(bare), 2) : null
   if (on) { cursor.set(on.x, on.z, KINDS[on.k].size + 2, 1); return }
   if (T.k === 'tower') { const q = towerShape(); cursor.set(x, z, q.r + 1.2, 1); ghost.geometry = unit.tower; ghost.scale.set(q.r, q.h, q.r); ghost.position.set(x, foot(x, z, q.r + 1.5), z); ghost.rotation.y = 0; ghost.visible = true; return }
   if (T.k === 'wall') {
@@ -151,6 +156,7 @@ export function preview(p, t, camDist) { // the ring on the sand, the see-throug
     ghost.scale.set(q.t * 2, q.h, l + q.t * 2); ghost.position.set(x + dx / 2, Math.min(foot(x, z, q.t + 2.5), foot(p.x, p.z, q.t + 2.5)), z + dz / 2); ghost.rotation.y = Math.atan2(dx, dz); ghost.visible = true; return
   }
   if (T.k === 'gate' || T.k === 'decor') { const k = T.k === 'gate' ? 'gate' : pick.decor; cursor.set(x, z, KINDS[k].size + 1.5, 1); ghost.geometry = geos[k]; ghost.scale.setScalar(1); ghost.position.set(x, KINDS[k].float ? sim.surface(x, z) : y, z); ghost.rotation.y = angle(); ghost.visible = true; return }
+  if (T.k === 'hand') { cursor.set(p.x, p.z, 1.5, 1); return }
   cursor.set(p.x, p.z, r, 1); held.visible = true; held.geometry = toolGeos[T.k]; held.scale.setScalar(big)
   const busy = s ? Math.sin(t * 17) : 0, lift = (s ? 0 : 2.4 + Math.sin(t * 2.2) * .35) * big; held.position.set(p.x, Math.max(sim.surface(p.x, p.z), y) + lift + busy * .7, p.z)
   held.rotation.set(T.k === 'dig' ? .5 + busy * .25 : 0, .7, T.k === 'wet' ? -.55 * !!s : T.k === 'pile' ? 2.2 * !!s : T.k === 'dig' ? -.35 : 0)
