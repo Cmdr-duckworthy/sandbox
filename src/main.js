@@ -17,7 +17,7 @@ const { TOOLS, RADII, pick, stock } = tools, TITLE = { x: 0, z: 34, yaw: .5, pit
 const saved = store.readGame() ?? {}
 let t = 0, left = 0, level = matchMedia('(pointer:coarse)').matches ? 1 : 0, saveIn = 10, warned = false, auto = true, dayT = saved.day ?? 0, phase = saved.phase ?? 0
 Object.assign(ui, { total: saved.total ?? 0, sound: saved.sound ?? true, volume: saved.volume ?? 1, autoTide: saved.autoTide ?? true, autoDay: saved.autoDay ?? true, beach: BEACHES[saved.beach] ? saved.beach : 0, returning: !!saved.total || !!saved.beach || !!saved.played, touch: pointer.touch })
-stock.n = saved.stock ?? { shell: 2, star: 1 }; stock.free = saved.free ?? false; sim.sea.tide = saved.tide ?? 0; sfx.volume(ui.volume, !ui.sound)
+stock.n = saved.stock ?? { shell: 2, star: 1 }; stock.free = saved.free ?? false; sim.sea.tide = saved.tide ?? 0; sim.sea.t = Math.random() * 900; sfx.volume(ui.volume, !ui.sound)
 
 function save() {
   const ok = store.writeBeach(BEACHES[ui.beach].name) && store.writeGame({ total: ui.total, sound: ui.sound, volume: ui.volume, autoTide: ui.autoTide, autoDay: ui.autoDay, beach: ui.beach, stock: stock.n, free: stock.free, tide: sim.sea.tide, day: dayT, phase, seed: saved.seed, played: ui.mode !== 'title' || ui.returning })
@@ -85,7 +85,7 @@ export function step(dt) { // everything that moves, once per frame
   const p = stepInput(dt); if (ui.touch !== pointer.touch) { ui.touch = pointer.touch; refresh() }
   if (ran) ground.upload()
   place(dt); tools.preview(ui.mode === 'play' && !ui.menu ? p : null, t, now.dist); props.animate(dt, t); props.washUp(dt); stepGrains(dt)
-  sfx.sea(Math.max(0, Math.min(1, (sim.wave(now.x, -50, sim.sea.t) + .7) / 2.3)), Math.max(.15, 1 - Math.max(0, now.z + 40) / 260 - now.dist / 900)); if (clock.dark < .4 && Math.random() < dt * .03) sfx.gull()
+  sfx.sea(Math.max(0, Math.min(1, (sim.wave(now.x, -50, sim.sea.t) + .3) / 3)), Math.max(.15, 1 - Math.max(0, now.z + 40) / 260 - now.dist / 900)); if (clock.dark < .4 && Math.random() < dt * .03) sfx.gull()
   if (ui.mode !== 'title' && (saveIn -= dt) < 0) save()
 }
 export function draw() { const half = now.dist < 45 ? 60 : now.dist < 130 ? 130 : 240; aimSun({ x: now.x * (half < 240), y: 6, z: now.z * (half < 240) }, half); render(level); drawUi() }

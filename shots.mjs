@@ -11,6 +11,7 @@ const SHOTS = {
   play: ['desk', `game.act.play();${cam(0, 26, .35, .52, 118)}` + run(60)],
   close: ['desk', `game.act.play();game.ui.hint=0;${cam(-13, 24, .6, .35, 34)}` + run(60)],
   top: ['desk', `game.act.play();game.ui.hint=0;${cam(-6, 40, .5, .75, 45)}` + run(300)],
+  surf: ['desk', `game.act.play();game.ui.hint=0;game.sim.sea.t=300;${cam(0, -60, .5, .35, 150)}` + run(400)],
   grain: ['desk', `game.act.play();game.ui.hint=0;${cam(6, 14, .3, .4, 10)}` + run(30)],
   wide: ['desk', `game.act.play();game.ui.hint=0;${cam(0, 0, .5, .75, 330)}` + run(60)],
   shore: ['desk', `game.act.play();game.ui.hint=0;${cam(20, -40, .9, .3, 70)}` + run(150)],

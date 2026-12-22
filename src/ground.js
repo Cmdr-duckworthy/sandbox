@@ -14,7 +14,9 @@ const COMMON = `uniform sampler2D hTex,mTex;uniform float time,drift;uniform vec
 const float HALF=${HALF.toFixed(1)};const int LAST=${N - 1};
 vec2 cellAt(ivec2 p){return texelFetch(hTex,clamp(p,ivec2(0),ivec2(LAST)),0).rg;}
 float topAt(ivec2 p){vec2 c=cellAt(p);return c.r+c.g;}
-float swell(vec2 p){float a=.5+.5*sin((p.y+sin(p.x*.011)*16.)*.064-seaT.x*.9);return seaT.y+(a*a*a*2.3-.72)*(.7+.3*sin(seaT.x*.11+1.))*seaT.z;}`
+float swell(vec2 p){float t=seaT.x,h=-${sim.REST},a;${sim.TRAINS.map(([kz, kx, w, high, r1, r2], n) => { const f = v => v.toFixed(4); return `
+  a=.5+.5*sin(p.y*${f(kz)}+p.x*(${f(kx)})-t*${f(w)}+${f(n * 2.4)}+sin(p.x*.023+t*.19+${f(n)})*.9);h+=max(0.,.42+.95*sin(t*${f(r1)}+p.x*.011+${f(n * 1.9)})*sin(t*${f(r2)}-p.x*.017+${f(n * 4.1)}))*${f(high)}*a*a*a;` }).join('')}
+  return seaT.y+h*seaT.z;}`
 // Where a vertex sits. Ring vertices start out equal to the edge of the grid, then ease into the open sea and hills
 const PLACE = `
 #ifdef RING
