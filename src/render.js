@@ -1,4 +1,4 @@
-// The look comes from github.com/S1xinch/pixel-jet: a small half-float picture, then a palette lookup, ordered dither and a one pixel ink outline.
+// The look comes from github.com/Cmdr-duckworthy/pixel-jet: a small half-float picture, then a palette lookup, ordered dither and a one pixel ink outline.
 import * as THREE from 'three'
 export let W = 640, H = 360 // the picture takes the shape of the screen: at least 640x360, or 360 wide on an upright phone
 export const SUN = new THREE.Vector3(-0.8, 0.56, 0.24).normalize()

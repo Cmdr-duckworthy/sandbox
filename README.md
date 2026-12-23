@@ -2,7 +2,7 @@
 
 A 3D pixel-art beach for the browser. Dig, pile and wet the sand, mould towers and walls, cut moats, open sluice gates, and watch the tide reshape it all. There are no timers and no way to lose. Works on a computer or a phone.
 
-Play it at https://s1xinch.github.io/sandbox/
+Play it at https://cmdr-duckworthy.github.io/sandbox/
 
 ![A sandcastle beside the sea at sunset](public/preview.png)
 
@@ -52,6 +52,6 @@ npm run build
 | `src/ground.js` | Drawing sand and sea |
 | `src/props.js` | Finds, decor, tools and scenery |
 | `src/tools.js` | What each tool does, previews and undo |
-| `src/render.js`, `src/clouds.js` | The look, from [Pixel jet](https://github.com/S1xinch/pixel-jet) |
+| `src/render.js`, `src/clouds.js` | The look, from [Pixel jet](https://github.com/Cmdr-duckworthy/pixel-jet) |
 
 Pushing to `main` tests, builds and deploys to GitHub Pages.
